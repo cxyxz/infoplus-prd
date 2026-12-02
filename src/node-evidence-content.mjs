@@ -161,6 +161,7 @@ export function buildNodeEvidenceSections(bundle, directory, screenshotRoot = pa
       verified: (mapped?.buttons || shot.buttonTransitions || []).some(b => b.verification === 'actual-verified'),
       description: `进入条件（Workflow 配置）：${entry}。${descriptionFor(bundle, node, shot)}`,
       fields: chooseFields(bundle, node, relevantStages),
+      fieldIds: node.fields ?? [],
       screenshots: chooseScreenshots(directory, shot, screenshotRoot),
       buttons: buttonRows(shot, mapped),
       rules: ownSpecial,

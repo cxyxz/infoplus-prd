@@ -20,5 +20,7 @@
 | 完整表单与业务按钮截图、A/B/C/D/E 门禁 | 已真实验证 | `full-form-capture.mjs`、`screenshot-quality.mjs`、99 张索引 | 条件前后成对截图未全部分支覆盖 |
 | Word 原子替换与占用恢复 | 已真实验证 | `output-management.mjs`、输出管理测试 | 被占用时只保留 pending，需关闭后重跑 |
 | 单 Word 固定九章、拓扑节点排序 | 已真实验证 | `v13-document.test.mjs`、V1.3 46 页渲染 | 新流程结构仍需按模板检查 |
-| 字段原子化与六列字段表 | 已真实验证 | `src/field-atomic.mjs`、`v13-document.test.mjs`、V1.3.1 DOCX 表格检查 | 无真实 ID 的字段保留待解析标记 |
+| 字段原子化与三列字段表 | 已真实验证 | `src/field-atomic.mjs`、`tests/v13-document.test.mjs`、`tests/v133-original-sections.test.mjs`、V1.3.3 DOCX 表格检查 | 无真实 ID 的字段保留待解析标记 |
+| 原始标题分组与唯一字段主索引 | 已真实验证（Z1775）；通用机制已自动化测试 | `src/form-sections.mjs`、`src/field-master-index.mjs`、`tests/v133-original-sections.test.mjs`、Z1775 17 张表/95 行 DOCX 检查、55 页渲染 | 仅有证据支持的等价 ID 才合并；其他流程仍须逐版核对原始标题和渲染 |
+| 节点分层与动态字段联动 | 自动化测试覆盖 | `src/debug-field-linkage.mjs`、`src/field-relations.mjs`、`tests/v134-field-linkage.test.mjs` | 原生控件探测接入授权 Debug。自定义控件、复杂脚本及跨节点因果需逐流程核验 |
 | 自动逐节点完整办理直至所有分支 | 待实现/待更多真实验证 | 现有调度器已运行部分节点 | 外部服务、权限和条件分支需按流程补充实测 |

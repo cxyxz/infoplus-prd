@@ -20,3 +20,10 @@
 | KC-14 | 输出目录、_verification、对比目录 | 正式成果散落无法识别 | [目录隔离](document-output.md#输出目录与隔离) | `src/output-management.mjs`、`v12-output-smoke.mjs` | 已真实验证 |
 | KC-15 | 单 Word、章节、节点顺序、重复字段 | 文档结构和质量问题 | [单文档交付](document-output.md#单文档交付) | `config/requirements-custom.json`、`v13-document.test.mjs`、V1.3 验收 | 已真实验证 |
 | KC-16 | 字段合并、分组、多字段单元格、顿号拆分 | 多个独立字段被合并到同一行 | [字段原子化](document-output.md#字段原子化) | `src/field-atomic.mjs`、`tests/v13-document.test.mjs`、V1.3.1 验收 | 已真实验证 |
+| KC-17 | 字段总表、视图分组、原始标题、重复定义、同名字段 | 字段原子化后仍按 XSN 视图拆成多表，或把技术视图当业务分组 | [原始标题字段字典](document-output.md#原始标题字段字典) | `src/form-sections.mjs`、`src/field-master-index.mjs`、`tests/v133-original-sections.test.mjs`、V1.3.3 DOCX 检查 | 已真实验证（Z1775） |
+| KC-18 | 字段联动、条件必填、动态选项、自动带出、选项清空 | 只采集字段清单，遗漏字段间变化 | [字段联动识别不完整](troubleshooting.md#字段联动识别不完整) | `src/debug-field-linkage.mjs`、`src/field-relations.mjs`、`tests/v134-field-linkage.test.mjs` | 通用逻辑已自动化测试，逐流程实测待证据 |
+
+| KC-19 | 输出目录、流程编号、实例串用 | 把一个流程的缓存或 Debug 实例写入另一个编号目录 | [目录隔离](document-output.md#输出目录与隔离) | `src/project-input.mjs`、`tests/v20-execution.test.mjs` | 已自动化测试 |
+| KC-20 | requirements.docx、双 Word、旧入口 | 正式目录仍出现详细版 Word | [单文档交付](document-output.md#单文档交付) | `src/generate.mjs`、`scripts/v12-generate-workbuddy-words.mjs` | 已自动化测试 |
+| KC-21 | 联系电话、测试数据、提前结束 | 一个未授权必填字段导致整个 Debug 被当成完成 | [测试数据不足](troubleshooting.md#测试数据不足不能结束采集) | `src/test-inputs.mjs`、`scripts/v12-repair-and-submit.mjs` | 已自动化测试 |
+| KC-22 | 无可切换控件、联动不存在 | 没做成切换试验就把字段联动写成不存在 | [字段联动识别不完整](troubleshooting.md#字段联动识别不完整) | `src/debug-field-linkage.mjs`、`tests/v20-execution.test.mjs` | 已自动化测试 |

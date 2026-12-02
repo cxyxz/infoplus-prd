@@ -158,17 +158,18 @@ for (let step = 1; step <= maxSteps; step++) {
     '--url', String(state.step.flowStepId || ''), '--dir', args.dir, '--instance', args.instance,
     '--scope', args.scope, '--action', action.name,
     '--attachment', args.attachment || '', '--evidence', subDir, '--max-rounds', args['max-rounds'] || '10'],
-    { cwd: toolRoot, encoding: 'utf8', timeout: 110000, maxBuffer: 32 * 1024 * 1024 });
+    { cwd: toolRoot, encoding: 'utf8', timeout: 180000, maxBuffer: 32 * 1024 * 1024 });
   const out = (proc.stdout || '').trim();
   write(`${slug}-transition.log`, out + '\n' + (proc.stderr || ''));
   let result = {};
   try { result = JSON.parse(out.split('\n').filter(l => l.startsWith('OUTCOME')).at(-1)?.replace(/^OUTCOME\s*/, '') || '{}'); } catch (_) {}
   if (!result.success) {
     progress.blocked = { nodeId, name: nodeNameCur, reason: result.reason || 'submit-failed',
-      detail: path.join(subDir, 'blocked.json'), at: new Date().toISOString() };
+      detail: path.join(subDir, 'blocked.json'), missing: result.missing || [], at: new Date().toISOString() };
+    progress.analysisStatus = result.continueAnalysis ? 'partial-missing-input' : 'blocked';
     write('flow-progress.json', progress);
     write('flow-blocked.json', progress.blocked);
-    console.log('BLOCKED at', nodeNameCur, result.reason || 'submit-failed'); break;
+    console.log(result.continueAnalysis ? 'PAUSE submit, keep collecting' : 'BLOCKED at', nodeNameCur, result.reason || 'submit-failed'); break;
   }
   let transition = {};
   try { transition = JSON.parse(fs.readFileSync(path.join(subDir, 'transition.json'), 'utf-8')); } catch (_) {}
@@ -196,4 +197,5 @@ fs.writeFileSync(path.join(evidenceDir, 'button-branch-map.md'),
   (await import('../src/node-button-map.mjs')).buttonMapToMarkdown(map) + '\n', 'utf-8');
 
 await release();
+if (progress.analysisStatus === 'partial-missing-input') process.exitCode = 2;
 console.log('FLOW_DONE', JSON.stringify({ visited: progress.visited, finished: progress.finished || null, blocked: progress.blocked || null }));

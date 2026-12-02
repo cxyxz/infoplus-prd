@@ -1,5 +1,5 @@
 import { readdir, readFile } from 'node:fs/promises';
-import { join, dirname } from 'node:path';
+import { basename, join, dirname } from 'node:path';
 import { officialDirectory } from './output-management.mjs';
 
 export function projectQuery(input) {
@@ -33,4 +33,20 @@ export async function findCachedProject(query, version=process.env.INFOPLUS_VERS
   }
   if(matches.length>1)throw new Error('缓存有多个匹配项目或版本，请使用编号并核对 INFOPLUS_VERSION');
   return matches[0];
+}
+
+export function assertWorkflowIdentity({ directory, project, query } = {}) {
+  const code = String(project?.code ?? '').toUpperCase();
+  if (!/^[A-Z]\d+$/.test(code)) throw new Error('项目编号无法核对，禁止继续写入');
+  const leaf = directory ? basename(directory).toUpperCase() : '';
+  if (/^[A-Z]\d+$/.test(leaf) && leaf !== code)
+    throw new Error(`输出目录 ${leaf} 与流程 ${code} 不一致，禁止混用缓存或实例`);
+  if (query) {
+    const wanted = projectQuery(String(query)).toUpperCase();
+    if (/^[A-Z]\d+$/.test(wanted) && wanted !== code)
+      throw new Error(`目标流程 ${wanted} 与缓存 ${code} 不一致`);
+  }
+  const named = String(project.name ?? '').toUpperCase().match(/[A-Z]\d+/);
+  if (named && named[0] !== code) throw new Error('项目名称中的流程编号与缓存不一致');
+  return { code, name: project.name, version: project.version, definitionId: project.workflowDefinitionId };
 }

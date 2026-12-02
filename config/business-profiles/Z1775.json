@@ -2,6 +2,164 @@
   "definitionId": "c192f81c-dbe8-11f0-af63-005056838980",
   "version": "20251218-160837",
   "startNode": "24",
+  "fieldGroupOrder": [
+    "基本信息",
+    "团组成员",
+    "原申请带出与行程",
+    "回国情况、报告与出访变更",
+    "证照与报销材料",
+    "出访执行与纪律核查",
+    "取消出访",
+    "出访单位审核及报告公示",
+    "单位党委负责人审核",
+    "单位行政负责人审核",
+    "国际与合作交流处审核",
+    "国际与合作交流处领导审核",
+    "财务部门审核",
+    "报销分支与办理入口",
+    "办事说明确认",
+    "待归类字段"
+  ],
+  "fieldGroupAssignments": {
+    "fieldTZNumber": "基本信息",
+    "fieldNumber": "基本信息",
+    "fieldSQBH": "基本信息",
+    "fieldSQRQ": "基本信息",
+    "fieldJBR": "基本信息",
+    "fieldName": "基本信息",
+    "fieldWorkSpace": "基本信息",
+    "fieldPhone": "基本信息",
+    "fieldEmail": "基本信息",
+    "fieldRank": "基本信息",
+    "fieldSFXLD": "基本信息",
+    "fieldSFWJRY": "基本信息",
+    "fieldTZXXCFRW": "基本信息",
+    "fieldTZXXxm": "团组成员",
+    "fieldTZXXdw": "团组成员",
+    "fieldTZXXzw": "团组成员",
+    "fieldTZXXsf": "团组成员",
+    "fieldTZXXsj": "团组成员",
+    "fieldTZXXHGStatus": "团组成员",
+    "fieldTZXXBXStatus": "团组成员",
+    "fieldHWHBTZMC": "原申请带出与行程",
+    "fieldHWHBTZRS": "原申请带出与行程",
+    "fieldHWHBCFGJ": "原申请带出与行程",
+    "fieldZZDSPBZTDWMC": "原申请带出与行程",
+    "fieldTZXXCFSJFrom": "原申请带出与行程",
+    "fieldTZXXCFSJTo": "原申请带出与行程",
+    "fieldZZDSPBBH": "原申请带出与行程",
+    "fieldZZDSPBTBRQ": "原申请带出与行程",
+    "fieldZZDSPBCZHB": "原申请带出与行程",
+    "fieldZZDSPBYY": "原申请带出与行程",
+    "fieldSJFrom": "原申请带出与行程",
+    "fieldSJTo": "原申请带出与行程",
+    "fieldSHDays": "原申请带出与行程",
+    "fieldSJRCAP": "回国情况、报告与出访变更",
+    "fieldFWQK": "回国情况、报告与出访变更",
+    "fieldFWJG": "回国情况、报告与出访变更",
+    "fieldFWGZJY": "回国情况、报告与出访变更",
+    "fieldCQSM": "回国情况、报告与出访变更",
+    "fieldFZSFYC": "回国情况、报告与出访变更",
+    "fieldSFBGCFD": "回国情况、报告与出访变更",
+    "fieldBGCFDSM": "回国情况、报告与出访变更",
+    "fieldSCZZXXYYGZZ": "证照与报销材料",
+    "fieldSCZZXXY": "证照与报销材料",
+    "fieldSCQZY": "证照与报销材料",
+    "fieldSCCRJJLY": "证照与报销材料",
+    "fieldSCFJ": "证照与报销材料",
+    "fieldHZStatus": "证照与报销材料",
+    "fieldWGHReason": "证照与报销材料",
+    "fieldQRCW": "证照与报销材料",
+    "fieldAPSFGMBX": "证照与报销材料",
+    "fieldAPSFGMBXJE": "证照与报销材料",
+    "fieldAPSFGMBXSC": "证照与报销材料",
+    "fieldAPTWT": "出访执行与纪律核查",
+    "fieldAPTWTSM": "出访执行与纪律核查",
+    "fieldAPWGAP": "出访执行与纪律核查",
+    "fieldAPWGAPSM": "出访执行与纪律核查",
+    "fieldAPSSNB": "出访执行与纪律核查",
+    "fieldAPSSNBSM": "出访执行与纪律核查",
+    "fieldAPZZJG": "出访执行与纪律核查",
+    "fieldAPZZJGSM": "出访执行与纪律核查",
+    "fieldAPBZZF": "出访执行与纪律核查",
+    "fieldAPBZZFSM": "出访执行与纪律核查",
+    "fieldHGLCSFYGQX": "取消出访",
+    "fieldHGLCSCQXCFSM": "取消出访",
+    "fieldGSSF": "出访单位审核及报告公示",
+    "fieldGSURL": "出访单位审核及报告公示",
+    "fieldGSURLZS": "出访单位审核及报告公示",
+    "fieldGSNRJT": "出访单位审核及报告公示",
+    "fieldGSWDSC": "出访单位审核及报告公示",
+    "fieldCFDWXZDWFZR": "出访单位审核及报告公示",
+    "fieldCFDWXZXZFZR": "出访单位审核及报告公示",
+    "fieldCFDWSCFJ": "出访单位审核及报告公示",
+    "fieldCFDWSHYJ": "出访单位审核及报告公示",
+    "fieldCFDWSHR": "出访单位审核及报告公示",
+    "fieldCFDWSHRQ": "出访单位审核及报告公示",
+    "fieldDWFZRSHYJ": "单位党委负责人审核",
+    "fieldDWFZRSHR": "单位党委负责人审核",
+    "fieldDWFZRSHRQ": "单位党委负责人审核",
+    "fieldDWFZRSFHF": "单位党委负责人审核",
+    "fieldDWXZFZRSHYJ": "单位行政负责人审核",
+    "fieldDWXZFZRSHR": "单位行政负责人审核",
+    "fieldDWXZFZRSHRQ": "单位行政负责人审核",
+    "fieldHGLCWSCYJ": "国际与合作交流处审核",
+    "fieldHGLCWSCSHR": "国际与合作交流处审核",
+    "fieldHGLCWSCSHRQ": "国际与合作交流处审核",
+    "fieldWSCSH": "国际与合作交流处领导审核",
+    "fieldWSCSHSHR": "国际与合作交流处领导审核",
+    "fieldWSCSHSHRQ": "国际与合作交流处领导审核",
+    "fieldCWBMSHYJ": "财务部门审核",
+    "fieldCWBMSHSHR": "财务部门审核",
+    "fieldCWBMSHSHRQ": "财务部门审核",
+    "fieldHGLCSFSJBX": "报销分支与办理入口",
+    "fieldResult": "报销分支与办理入口",
+    "fieldURL": "报销分支与办理入口",
+    "fieldHYYQR": "办事说明确认"
+  },
+  "fields": {
+    "fieldSCZZXXYYGZZ": {
+      "rule": "证照信息页的当前主控件；Debug 页面中可见，按页面配置显示。"
+    },
+    "fieldSCZZXXY": {
+      "rule": "与证照信息页同名的独立历史/备用控件；当前 Debug 页面中隐藏，保留用途待核实。"
+    },
+    "fieldGSURL": {
+      "rule": "公示链接字符串源值，出访单位审核阶段可填写。"
+    },
+    "fieldGSURLZS": {
+      "rule": "公示链接的独立 URI 表示，后续审批阶段主要用于只读展示；生成规则待核实。"
+    },
+    "fieldWorkSpace": {
+      "rule": "申请人或当前办理人的单位；申请人选择阶段可编辑，后续阶段通常只读。"
+    },
+    "fieldTZXXdw": {
+      "rule": "团组成员明细中的成员单位；随团组列表展示，通常只读，不与申请人的单位字段合并。"
+    },
+    "fieldCFDWXZDWFZR": {
+      "source": "出访单位流转阶段选择单位党委负责人",
+      "rule": "成员选择配置包含教职工筛选和组织遍历；是否严格限定申请人所属单位尚待实测。"
+    },
+    "fieldCFDWXZXZFZR": {
+      "source": "出访单位流转阶段选择单位行政负责人",
+      "rule": "成员选择配置包含教职工筛选和组织遍历；是否严格限定申请人所属单位尚待实测。"
+    },
+    "fieldDWFZRSHR": {
+      "rule": "单位党委负责人审核字段，显示审批人；候选人员范围待核实。"
+    },
+    "fieldDWXZFZRSHR": {
+      "rule": "单位行政负责人审核字段，显示审批人；候选人员范围待核实。"
+    },
+    "fieldHGLCWSCSHR": {
+      "rule": "国际与合作交流处审核人员字段；候选人员范围待核实。"
+    },
+    "fieldWSCSHSHR": {
+      "rule": "国际与合作交流处领导审核人员字段；候选人员范围待核实。"
+    },
+    "fieldCWBMSHSHR": {
+      "rule": "财务部门审核人员字段；候选人员范围待核实。"
+    }
+  },
   "scope": [
     "本流程为教职工因公临时出国、赴港澳台回国（境）审核。以下配置与路径依据版本 20251218-160837 的 Workflow 和 XSN 整理；实际办理验证范围以运行证据为准。",
     "配置中的办理角色包括教职工、出访单位外事秘书、外事处审核、外事处领导审核和计财处审核。已核实一个关联 Z0095 已完成原申请的案例，其他可关联流程及适用范围待确认。",

@@ -1,10 +1,14 @@
-import { mkdir, readFile, writeFile, rename } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, rename, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { readDebugStep, requireDebugAuthorization, submitDebugAction } from './debug-session.mjs';
 import { loadDebugPolicy, assertCallbacksAllowed } from './debug-policy.mjs';
 import { readDebugProbe } from './debug-probe.mjs';
 import { requireDebugPage, verifyDebugInstance } from './debug-verification.mjs';
+import { staticFieldRelations } from './field-relations.mjs';
+import { probeDebugFieldLinkage } from './debug-field-linkage.mjs';
+import { enrichField, readStaticPanels } from './field-options.mjs';
+import { fieldWorkflowPaths } from './workflow-order.mjs';
 
 export const debugRuntimeFile = 'raw/debug-runs.json';
 export const debugRuntimeVersion = 1;
@@ -51,6 +55,40 @@ export function safeMemberFilters(params) {
     return typeof value === 'boolean' || typeof value === 'string' && /^[A-Za-z_*:,. -]{0,150}$/.test(value)
       ? [[key,value]] : [];
   }));
+}
+
+export async function captureDebugLinkage(page, directory, project, { instanceId, scope, verified }) {
+  requireDebugAuthorization(project, scope);
+  const state = await readDebugStep(page, project, instanceId);
+  requireDebugPage(state, { writable: true });
+  const already = (await readDebugRuns(directory, project))?.runs.find(run => run.instanceId === instanceId)
+    ?.events.findLast(event => event.kind === 'field-linkage' && event.flowStepId === state.flowStepId);
+  const reusable = already && already.restored !== false && ['confirmed', 'tested-no-change'].includes(already.classification);
+  if (already?.restored === false || reusable) return already;
+  const verification = verified?.flowStepId === state.flowStepId && verified?.instanceId === instanceId &&
+      verified?.identityMatched && verified?.listedStatus === '进行中' ? verified :
+    await verifyDebugInstance(page, project, state, { writable: true });
+  const cached = await readFile(join(directory, 'normalized/bundle.json'), 'utf8').then(JSON.parse).catch(() => null);
+  const matching = cached?.project?.code === project.code && cached.project.version === project.version &&
+    cached.project.workflowDefinitionId === project.workflowDefinitionId ? cached : null;
+  const packageViews = matching?.views?.find(view => view.id === state.viewId)?.packageViews ??
+    (/^[\w.-]+$/.test(state.viewId) ? (await readdir(join(directory, 'views', state.viewId, 'source')).catch(() => []))
+      .filter(file => /\.xsl$/i.test(file)).map(file => ({ file, name: file })) : []);
+  const panels = await readStaticPanels(directory, { id: state.viewId, packageViews }).catch(() => []);
+  const configuredFields = matching?.fields ?? [];
+  const fresh = [...new Set(panels.flatMap(panel => [...panel.controls.keys()]))].map(id => enrichField({
+    id, name: configuredFields.find(field => field.id === id)?.name || id, viewId: state.viewId,
+  }, { panels, runtime: [] }));
+  const hints = staticFieldRelations([...configuredFields.filter(field => field.viewId === state.viewId), ...fresh]);
+  const workflowPaths = matching && fieldWorkflowPaths(matching.workflow, matching.rules, matching.fields);
+  const branchIds = workflowPaths?.contexts.get(String(state.nodeId))?.map(path => path.id) ?? [];
+  const current = await readDebugStep(page, project, instanceId);
+  requireDebugPage(current, { writable: true });
+  if (current.flowStepId !== state.flowStepId || current.entryId !== state.entryId)
+    throw new Error('核对 DEBUG 后页面步骤已变化');
+  const result = await probeDebugFieldLinkage(page, directory, { ...current }, hints, branchIds);
+  return appendDebugEvent(directory, project, instanceId, { kind: 'field-linkage', nodeId: state.nodeId,
+    flowStepId: state.flowStepId, verification, ...result });
 }
 
 export async function captureDebugStep(page, directory, project, instanceId, role) {
@@ -169,7 +207,7 @@ export async function resumeDebugTask(page, directory, project, { instanceId, sc
     modeEvidence,
     identity: { choice: identity.choice, candidateCount: identity.candidateCount, switched: identity.switched },
     permissionVerified: after.executable, role: target[0].name });
-  return { state: after, identity, tasks: await debugTaskLinks(page, project, instanceId) };
+  return { state: after, identity, modeEvidence, tasks: await debugTaskLinks(page, project, instanceId) };
 }
 
 export async function actDebugStep(page, directory, project, options) {
@@ -197,7 +235,7 @@ export async function actDebugStep(page, directory, project, options) {
       undefined, { polling: 100, timeout: 15000 });
     await chooseDebugIdentity(page, { preferCandidate: false, allowCurrentLoginInterstitial: true });
     const after = await readDebugStep(page, project, options.instanceId);
-    requireDebugPage(after);
+    if (after.status !== 2) requireDebugPage(after);
     await pause(1200); // The history/progress read completes after the form render.
     const tasks = await debugTaskLinks(page, project, options.instanceId);
     await appendDebugEvent(directory, project, options.instanceId, { kind: 'after-action', before: result.before,

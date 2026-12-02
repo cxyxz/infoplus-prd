@@ -73,9 +73,11 @@ test('V1.3 受控身份及实例数据不进入业务正文，原始证据不改
   assert.equal(JSON.stringify(bundle),before);
 });
 
-test('V1.3.1 字段清单六列原子化，DOCX 表格实际保持一字段一行',async()=>{
+test('V1.3.3 原始标题三列表原子化，其他章节只引用',async()=>{
  const config=JSON.parse(fs.readFileSync('config/requirements-custom.json','utf8'));
- assert.equal(config.word.fieldsColumns.length,6);
+ assert.equal(config.word.fieldsColumns.length,3);
+ assert.equal(config.specialFields,undefined);
+ assert.equal(config.word.specialFieldsColumns,undefined);
  const bundle={
   project:{code:'ZTEST',name:'测试流程',version:'v1'},
   workflow:{nodes:[],transitions:[],startView:'v1'},
@@ -89,8 +91,8 @@ test('V1.3.1 字段清单六列原子化，DOCX 表格实际保持一字段一�
  };
  const {buildBusinessContent}=await import('../src/business-content.mjs');
  const content=buildBusinessContent(bundle);
- assert.ok(content.fields.some(group=>group.fields.length>=3));
- const dir=await fs2.mkdtemp(join(os.tmpdir(),'infoplus-v131-'));
+ assert.equal(content.fieldMaster.length,3);
+ const dir=await fs2.mkdtemp(join(os.tmpdir(),'infoplus-v132-'));
  try{
   await fs2.mkdir(join(dir,'views'));
   const custom=await import('../src/generate-custom.mjs');
@@ -99,12 +101,14 @@ test('V1.3.1 字段清单六列原子化，DOCX 表格实际保持一字段一�
   const out=join(dir,'rendered');
   execFileSync(process.execPath,['scripts/inspect-docx.mjs',docPath,out],{stdio:'pipe'});
   const report=JSON.parse(fs.readFileSync(join(out,'report.json'),'utf8'));
-  assert.ok(report.tables.some(table=>table.headers.join('|').includes('字段名称|字段类型|必填|出现阶段|数据来源/规则')),JSON.stringify(report.tables.map(t=>t.headers)));
-  const expected=new Set(content.fields.flatMap(group=>group.fields.map(field=>field.fieldName)));
-  const globalTables=report.fieldTables.filter(table=>table.rows.length>1);
-  for(const table of globalTables) for(const row of table.rows) {
-    if(!row[1] || /、/.test(row[1]) && !expected.has(row[1])) assert.fail(`字段表出现非原子字段名称：${row[1]}`);
+  assert.ok(report.fieldTables.length>=1,JSON.stringify(report.tables.map(t=>t.headers)));
+  for(const table of report.fieldTables){
+   assert.deepEqual(table.headers,['字段名称','字段类型','字段说明']);
+   assert.equal(table.headerRepeats,true);
+   assert.equal(new Set(table.rows.map(row=>row[0])).size,table.rows.length);
   }
-  assert.ok([...expected].some(name=>name==='出访单位审核意见'));
+  assert.deepEqual(report.fieldTables.flatMap(table=>table.rows.map(row=>row[0])),content.fieldMaster.map(field=>field.fieldName));
+  const markdown=fs.readFileSync(join(dir,'requirements_custom.md'),'utf8');
+  assert.match(markdown,/其他章节只引用本表/);
  }finally{await fs2.rm(dir,{recursive:true,force:true});}
 });

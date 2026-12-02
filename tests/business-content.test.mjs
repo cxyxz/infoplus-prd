@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildBusinessContent } from '../src/business-content.mjs';
 
-test('业务版按表单证据合并字段，并将未核实的条件标为待确认', () => {
+test('业务版按 field ID 建立字段主索引，并将未核实的条件标为待确认', () => {
   const result = buildBusinessContent({
     project: { code: 'OTHER', name: '物品领取' },
     workflow: {
@@ -18,7 +18,12 @@ test('业务版按表单证据合并字段，并将未核实的条件标为待�
       { id: 'hidden', name: '辅助：分流', view: '填写', usages: [{}] },
     ],
   });
-  assert.deepEqual(result.fields.flatMap(group => group.rows), [['领用人', '成员选择', '填写模板标记必填（实际阶段规则待核实） 审核只读']]);
+  assert.equal(result.fieldMaster.length, 1);
+  assert.equal(result.fieldMaster[0].fieldId, 'name');
+  assert.equal(result.fieldMaster[0].fieldName, '领用人');
+  assert.equal(result.fieldMaster[0].fieldType, '成员选择');
+  assert.equal(result.fieldMaster[0].required, '待确认');
+  assert.match(result.fieldMaster[0].ruleText, /填写模板标记必填.*审核模板标记只读/);
   assert.match(result.approvals[0][1], /部门复核.*触发条件待确认/);
   assert.doesNotMatch(result.approvals[0][1], /unknown/);
   assert.match(result.questions[0], /是否复核/);

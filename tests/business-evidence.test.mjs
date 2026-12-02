@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildBusinessContent, mergeEquivalentFields } from '../src/business-content.mjs';
 import { atomicFieldRows, atomicRowsForWord } from '../src/field-atomic.mjs';
 import { safeMemberFilters, memberScopeDescription } from '../src/debug-runtime.mjs';
-test('相同规则合并字段名，不同必填或选项规则不可合并',()=>{
+test('相同类型和规则也不合并不同字段名',()=>{
  const result=mergeEquivalentFields([['甲','文本','必填'],['乙','文本','必填'],['丙','文本','可选'],['甲','文本','必填']]);
  assert.deepEqual(result,[['甲','文本','必填'],['乙','文本','必填'],['丙','文本','可选'],['甲','文本','必填']]);
 });
@@ -16,7 +16,8 @@ test('成员接口仅解析白名单过滤配置，不保留凭据或人员编�
 test('静态模板必填标记不冒充办理阶段的运行时必填',()=>{
  const bundle={project:{code:'TEST'},workflow:{nodes:[],transitions:[]},views:[{id:'v',name:'主表单'}],fields:[{id:'fieldA',name:'说明',view:'主表单',required:true,usages:[{kind:'RichText'}]}],rules:[]};
  const result=buildBusinessContent(bundle);
- assert.match(result.fields[0].rows[0][2],/模板标记必填（实际阶段规则待核实）/);
+ assert.equal(result.fieldMaster[0].required,'待确认');
+ assert.match(result.fieldMaster[0].ruleText,/模板标记必填（实际阶段规则待核实）/);
 });
 
 test('字段原子化：不同 ID 不合并，同名不同 ID 保留，跨阶段汇总状态',()=>{

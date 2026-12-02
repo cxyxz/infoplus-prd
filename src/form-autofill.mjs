@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { version } from './version.mjs';
+import { inputSensitivity, valueForField } from './test-inputs.mjs';
 export const FORM_AUTOFILL_VERSION = version;
 
 export const DEFAULT_TEST_VALUES = {
@@ -31,13 +32,21 @@ export function testValueFor(name = '', label = '', options = {}) {
   const values = { ...DEFAULT_TEST_VALUES, ...(options.testValues || {}) };
   const s = `${name} ${label}`.toLowerCase();
   if (options.valueOverrides?.[name]) return options.valueOverrides[name];
+  if (inputSensitivity(name, label) !== 'ordinary') {
+    return valueForField(name, label, {
+      authorizedValues: options.authorizedValues || options.valueOverrides,
+      identity: options.identity,
+      reusedValues: options.reusedValues,
+      currentValues: options.currentValues,
+    }).value || '';
+  }
   if (/phone|mobile|tel|手机|联系电话|电话/.test(s)) return values.phone;
   if (/email|mail|邮箱|邮件/.test(s)) return values.email;
   if (/opinion|advice|comment|意见|备注|说明|建议/.test(s)) return values.opinion;
   if (/datefrom|startdate|sjfrom|起始|开始日期|离境/.test(s)) return values.dateFrom;
   if (/dateto|enddate|sjto|结束|截止|入境/.test(s)) return values.dateTo;
   if (/date|日期|时间/.test(s)) return values.date;
-  if (/number|amount|count|数量|人数|金额/.test(s)) return values.number;
+  if (/number|amount|count|数量|人数|金额|经费|总额|万元/.test(s)) return values.number;
   return values.text;
 }
 
@@ -68,14 +77,19 @@ export async function scanFormState(page) {
         const key = (x.className.match(/^([\w-]+)formError/) || [])[1] || '';
         const el = key ? document.getElementById(key) : null;
         const m = key.match(/^(field\w+)-\d+$/);
-        const groupName = m ? `radioList-${m[1]}` : null;
+        const innerSelect = el?.tagName === 'SELECT' ? el : el?.querySelector?.('select');
+        const groupName = m ? `radioList-${m[1]}` : (el?.type === 'radio' ? el.name : null);
         const kind = key.startsWith('file_') ? 'attachment'
-          : (m ? 'radio' : (/active_input/.test((el?.className || '').toString()) ? 'member'
-            : (el?.tagName === 'SELECT' ? 'select' : 'text')));
+          : (m || el?.type === 'radio' ? 'radio' : (/active_input/.test((el?.className || '').toString()) ? 'member'
+            : (innerSelect ? 'select' : 'text')));
         // V1.2：InfoPlus 的红色提示不会在补填后即时清除，必须按控件真实状态判定是否已满足，
         // 否则会把「残留 DOM 提示」误当未修复，造成重复点击与错误的阻断归因。
         let satisfied = false;
-        if (kind === 'radio') satisfied = !!document.querySelector(`input[type=radio][name="${groupName}"]:checked`);
+        if (kind === 'radio') satisfied = !!groupName && !!document.querySelector(`input[type=radio][name="${groupName}"]:checked`);
+        else if (kind === 'select') {
+          const optionText = innerSelect.selectedOptions?.[0]?.text || '';
+          satisfied = !!innerSelect.value && !/请选择|select/i.test(optionText);
+        }
         else if (kind === 'attachment') {
           const box = document.getElementById(key);
           const name = box?.querySelector('.uploadFileName')?.innerText.replace(/\s+/g, '').trim();
@@ -159,6 +173,7 @@ export async function scanFormState(page) {
 }
 
 import { classifyDialog } from './dialog-classification.mjs';
+import { describeMissingInput } from './test-inputs.mjs';
 export const INFORMATIONAL_DIALOG = /打印提示|调试说明|仅供调试|如有其它相关说明，请点击备注/;
 // Acknowledgement never implies successful validation. Leave unknown/submission dialogs open.
 export async function dismissDialogs(page) {
@@ -263,9 +278,10 @@ export async function repairPass(page, state, options = {}) {
 
     // 文本 / 下拉 / 日期 / 成员等普通控件
     const value = testValueFor(err.controlName, err.label, opts);
-    if (!value) { skipped.push({key, reason:'requires-authorized-test-value'}); continue; }
-    const r = await page.evaluate(({ key, value }) => {
-      const el = document.getElementById(key);
+    if (!value) { skipped.push({ key, fieldId: err.controlName, label: err.label, ...describeMissingInput(err.controlName, err.label) }); continue; }
+    let r = await page.evaluate(({ key, value }) => {
+      const host = document.getElementById(key);
+      const el = host?.tagName === 'SELECT' ? host : host?.querySelector('select') || host;
       if (!el) return { ok: false, reason: 'control-not-found' };
       if (el.tagName === 'SELECT') {
         const opts = [...el.options].filter(o => o.value && !/请选择|select/i.test(o.text));
@@ -279,6 +295,21 @@ export async function repairPass(page, state, options = {}) {
       if (!window.jQuery) { el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
       return { ok: true, name: el.name, value: el.value };
     }, { key, value });
+    if (!r.ok && r.reason === 'no-selectable-option') {
+      const opened = await page.locator(`[id="${key}"] .select2-selection`).click({ timeout: 2000 }).then(() => true).catch(() => false);
+      if (opened) {
+        const option = page.locator('.select2-results__option').filter({ hasNotText: /请选择|searching|搜索中/i }).first();
+        try {
+          await option.waitFor({ state: 'visible', timeout: 2500 });
+          const text = (await option.innerText()).replace(/\s+/g, ' ').trim().slice(0, 40);
+          await option.click({ timeout: 2000 });
+          r = { ok: true, name: err.controlName, optionText: /工号|@|\d{6,}/.test(text) ? '已选择首个候选项' : text };
+        } catch {
+          await page.keyboard.press('Escape').catch(() => {});
+          r = { ok: false, reason: 'select2-option-unavailable' };
+        }
+      }
+    }
     (r.ok ? fixed : skipped).push({ key, action: err.kind, label: err.label, ...r });
   }
 

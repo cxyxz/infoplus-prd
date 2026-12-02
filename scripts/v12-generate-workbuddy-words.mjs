@@ -18,9 +18,9 @@ const bundle = JSON.parse(await fs.readFile(path.join(dir, 'normalized', 'bundle
 const report = JSON.parse(await fs.readFile(path.join(dir, 'analysis-report.json'), 'utf-8'));
 const stat = await fs.stat(path.join(dir, 'normalized', 'bundle.json'));
 
-const detail = await generate(bundle, report, dir, stat.mtimeMs);
+await generate(bundle, report, dir, stat.mtimeMs);
 const custom = await generateCustom(bundle, dir);
-const detailName = typeof detail === 'string' ? path.basename(detail) : 'requirements.docx';
 const customName = path.basename(custom.docxPath || customDocxName(bundle.project));
+if (customName.toLowerCase() === 'requirements.docx') throw new Error('正式成果不能再使用 requirements.docx');
 await fs.mkdir(official, { recursive: true });
-console.log(JSON.stringify({ detail: path.join(official, 'requirements.docx'), business: path.join(official, customName) }, null, 2));
+console.log(JSON.stringify({ business: path.join(official, customName) }, null, 2));

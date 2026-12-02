@@ -4,6 +4,7 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 const home=await mkdtemp(join(tmpdir(),'infoplus-v12-smoke-'));
+const evidence=await mkdtemp(join(tmpdir(),'infoplus-v12-smoke-evidence-'));
 const source='output/Z1775workbuddy';
 const components=['project.json','raw','normalized','reports','views','debug-evidence','analysis-report.json','stage-field-analysis.json','scan-issues.json','workflow-original.json','workflow-original.png','workflow-original.svg'];
 const results=[];let defaultBytes;
@@ -15,7 +16,7 @@ for(const mode of ['default','comparison']) {
  const args=['src/cli.mjs','run','Z1775','--offline',...(mode==='comparison'?['--output-dir',directory]:[])];
  const proc=spawnSync(process.execPath,args,{encoding:'utf8',timeout:110000,maxBuffer:1024*1024*8,
   env:{...process.env,INFOPLUS_PRD_HOME:home,INFOPLUS_ISOLATED_OUTPUT:'',INFOPLUS_SCREENSHOT_DIR:''}});
- await writeFile(`output/_verification/v12-stability/${mode}-cli.log`,proc.stdout+'\n'+proc.stderr);
+ await writeFile(join(evidence,`${mode}-cli.log`),proc.stdout+'\n'+proc.stderr);
  assert.ok([0,2].includes(proc.status),proc.stderr);
  const report=JSON.parse(await readFile(join(directory,'reports/run-report.json'),'utf8'));
  assert.equal(report.version,(JSON.parse(await readFile('package.json','utf8'))).version);assert.ok(['updated','partial'].includes(report.documents));
@@ -26,4 +27,5 @@ for(const mode of ['default','comparison']) {
  results.push({wordCount:words.length,mode,directory,exitCode:proc.status,documents:report.documents,version:report.version});
  console.log(JSON.stringify(results.at(-1)));
 }
-await writeFile('output/_verification/v12-stability/output-smoke.json',JSON.stringify({home,results},null,2));
+await writeFile(join(evidence,'output-smoke.json'),JSON.stringify({home,evidenceDirectory:evidence,results},null,2));
+console.log(JSON.stringify({evidenceDirectory:evidence,home}));

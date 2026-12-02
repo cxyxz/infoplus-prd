@@ -5,7 +5,7 @@ import { DOMParser } from '@xmldom/xmldom';
 const xd = 'http://schemas.microsoft.com/office/infopath/2003';
 const xsl = 'http://www.w3.org/1999/XSL/Transform';
 const trim = value => String(value ?? '').replace(/\s+/g, ' ').trim();
-const condition = /^(?:\.\/)?(?:my:)?([\w.-]+)\s*(=|!=)\s*(["'])(.*?)\3$/u;
+const condition = /^(?:\.\/)?(?:my:)?([\w.-]+)\s*(=|!=)\s*(?:"([^"]*)"|'([^']*)')$/u;
 const allowedId = /^[\w.-]{1,128}$/u;
 const choiceKinds = new Set(['DropDown', 'OptionButton', 'CheckBox', 'ListBox', 'MultiSelectListBox']);
 const choiceBindings = new Set(['BoundOption', 'BoundCheck', 'BoundOptionList', 'BoundSelect', 'BoundSuggester']);
@@ -50,10 +50,20 @@ function ancestors(element) {
 
 function conditionsOf(elements) {
   return elements.filter(parent => parent.namespaceURI === xsl &&
-    ['if', 'when', 'otherwise'].includes(parent.localName)).map(parent => {
-    const expression = parent.getAttribute('test');
-    const match = condition.exec(expression?.trim() ?? '');
-    return match ? { fieldId: match[1], operator: match[2], value: match[4] } : { expression: expression || 'otherwise' };
+    ['if', 'when', 'otherwise'].includes(parent.localName)).flatMap(parent => {
+    const expression = parent.getAttribute('test')?.trim();
+    // Do not split a literal containing the word "and" or interpret disjunctions.
+    const terms = expression?.match(/"[^"]*"|'[^']*'|[^"']+/g) ?? [];
+    const pieces = [''];
+    for (const token of terms) {
+      if (/^["']/.test(token)) { pieces[pieces.length - 1] += token; continue; }
+      const parts = token.split(/\s+and\s+/u);
+      pieces[pieces.length - 1] += parts[0];
+      pieces.push(...parts.slice(1));
+    }
+    const matched = pieces.map(piece => condition.exec(piece.trim()));
+    if (!matched.every(Boolean)) return [{ expression: expression || 'otherwise' }];
+    return matched.map(match => ({ fieldId: match[1], operator: match[2], value: match[3] ?? match[4] }));
   });
 }
 
@@ -151,6 +161,7 @@ export function enrichField(field, { config, definition, panels, runtime, schema
   const instances = panels.flatMap(panel => panel.controls.get(field.id) ?? []);
   const optionSets = [];
   const dependencies = [];
+  const conditionalStates = [];
   const panelStates = [];
   for (const panel of panels) {
     const controls = panel.controls.get(field.id);
@@ -166,6 +177,8 @@ export function enrichField(field, { config, definition, panels, runtime, schema
     }
     for (const set of groups.values()) {
       const when = set[0].conditions;
+      if (when.length) conditionalStates.push({ when, required: agreed(set.map(control => control.required)),
+        readOnly: agreed(set.map(control => control.readOnly)), source: panel.source });
       const options = mergeOptions(set.flatMap(control => control.options.filter(option => !option.when?.length)
         .map(({ value, label }) => ({ value, label }))));
       if (options.length) optionSets.push({
@@ -206,6 +219,7 @@ export function enrichField(field, { config, definition, panels, runtime, schema
     config?.required ?? agreed(instances.map(control => control.required));
   field.readOnly = typeof definition?.readOnly === 'boolean' ? definition.readOnly :
     config?.control === 'BoundLabel' ? true : agreed(instances.map(control => control.readOnly));
+  if (conditionalStates.length) field.conditionalStates = conditionalStates;
   if (config) field.fieldConfigSource = config.source;
   field.defaultSource = field.defaultValue != null ? schemaSource : undefined;
   const templateValue = template?.values.get(field.id);

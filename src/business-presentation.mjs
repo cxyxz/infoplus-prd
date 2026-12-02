@@ -44,7 +44,10 @@ export function businessAssociation(bundle) {
   if (summary.some(s=>/验证关联关系成立|关联成功/.test(s)))
     paragraphs.push('已通过 Debug 验证前置数据关联成功；已验证案例中前置申请人与模拟申请人一致。其他匹配边界仍需确认。');
   const carried = summary.find(s=>/自动带出/.test(s));
-  if (carried) paragraphs.push('关联后的自动带出字段、来源与可修改状态见下表；历史页面显示不自动证明当前编辑权限。');
+  if (carried) {
+    paragraphs.push('关联成功后，平台按团组编号获取前置申请信息，并带出人员、出访任务、时间、团组和材料等字段；具体字段、来源及当前权限见第五章字段总表。已取得的是首次关联时自动获取的证据，原申请后续修改是否同步到当前实例仍待确认。');
+    paragraphs.push('关联失败与外部服务异常分别处理：团组编号无效时提示现有业务校验，护照状态等上游查询失败时按技术错误记录并保留重试边界，不能把两者混为同一业务规则。');
+  }
   return {
     paragraphs,
     fields: fields.map(row=>{
@@ -57,7 +60,7 @@ export function businessAssociation(bundle) {
       if (!rules.length) rules.push('已取得关联显示结果；具体修改权限按节点核对');
       let label = labelFor(row[0]) || row[0];
       if (/^\d{4,}$/.test(label)) label = '关联字段（名称待核对）';
-      const labels = label.split(' / ').map(part => labelFor(part.trim()) || part.trim());
+      const labels = [labelFor(label) || label];
       source = source.replace(/field[A-Za-z0-9_]+/g, id => labelFor(id) || '关联字段（名称待核对）');
       if (/From\/To/.test(label)) label = '出访起止日期';
       return { fieldId: String(row[0]), labels, source, rules: rules.join('；') };

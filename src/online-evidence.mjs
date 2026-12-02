@@ -1,7 +1,7 @@
 import { probeDebug, saveDebugProbe } from './debug-probe.mjs';
 import { captureStagePages } from './capture-stage.mjs';
 import { collectLiveOptions } from './live-options.mjs';
-import { readDebugRuns, captureDebugStep, runtimeSummary, actDebugStep, resumeDebugTask, debugTaskLinks, appendDebugEvent } from './debug-runtime.mjs';
+import { readDebugRuns, captureDebugStep, captureDebugLinkage, runtimeSummary, actDebugStep, resumeDebugTask, debugTaskLinks, appendDebugEvent } from './debug-runtime.mjs';
 import { readDebugStep, redactDebugText } from './debug-session.mjs';
 import { verifyDebugInstance } from './debug-verification.mjs';
 import { launchDebug } from './debug-launch.mjs';
@@ -92,20 +92,29 @@ export async function collectOnlineEvidence(context, directory, project, debug =
         const page=pages[0].page; auto.resumed++;
         for(let i=0;i<12;i++) {
           let state=await readDebugStep(page,project,run.instanceId);
-          const modeEvidence=await verifyDebugInstance(page,project,state);
+          let modeEvidence=await verifyDebugInstance(page,project,state, { writable: state.status === 1 && state.executable });
           await appendDebugEvent(directory,project,run.instanceId,{kind:'debug-mode-verification',state,modeEvidence});
           if(state.status!==1 || !state.executable) {
             const tasks=await debugTaskLinks(page,project,run.instanceId);
             if(tasks.length!==1) { auto.blocks.push({kind:'business-wait',reason:`待办数量为 ${tasks.length}，未自动选择`}); break; }
             const result=await resumeDebugTask(page,directory,project,{instanceId:run.instanceId,scope,step:tasks[0].step});
             state=result.state;
+            modeEvidence=result.modeEvidence;
+          }
+          if (state.status === 1 && state.executable) {
+            const linkage = await captureDebugLinkage(page, directory, project, { instanceId: run.instanceId, scope, verified: modeEvidence });
+            if (!linkage.restored) { auto.blocks.push({kind:'unverified',reason:'字段联动试验后未能恢复基准，请复核表单后再办理'}); break; }
           }
           await captureDebugStep(page,directory,project,run.instanceId);
           const action=selectAutomaticAction(state.actions ?? []);
           if(!policy.allowNormalWorkflowActions || !action) { auto.blocks.push({kind:'unverified',reason:'无唯一普通自动推进动作'}); break; }
           const applied=await applyWorkflowInputs(page,project,state,configuredInputs);
           const missing=await missingRequired(page);
-          if(missing.length) { auto.blocks.push({kind:'business-validation',reason:`必填字段待填写：${missing.join('、')}`}); break; }
+          if(missing.length) {
+            const sensitive = missing.some(name => /phone|mobile|tel|电话|手机|身份证|邮箱/i.test(name));
+            auto.blocks.push({kind: sensitive ? 'missing-authorized-input' : 'business-validation', continueAnalysis:true, fields: missing, reason:`必填字段待填写：${missing.join('、')}。已保留进度，继续其他可独立采集的配置与分支，不把本次提交失败当成流程分析结束。`});
+            break;
+          }
           const latest=await readDebugRuns(directory,project);
           const events=latest?.runs.find(r=>r.instanceId===run.instanceId)?.events ?? [];
           if(!mayRetryAction(events,state.flowStepId,applied.fingerprint)) {

@@ -30,7 +30,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\packaging\scripts\rele
 
 把 runtime ZIP 上传到 GitHub Release；把 `packaging/.agents/plugins/marketplace.json` 和 `packaging/plugin/` 放入一个 Git 仓库，供 Codex Marketplace 安装。
 
-建议 GitHub Release 的 tag 使用 `v<版本>`，例如 `v1.3.1`；资产名保持 `infoplus-prd-runtime-<版本>.zip`，这样 `-GitHubRepo OWNER/REPO` 才能直接找到最新资产。
+建议 GitHub Release 的 tag 使用 `v<版本>`，例如 `v2.0.0`；资产名保持 `infoplus-prd-runtime-<版本>.zip`，这样 `-GitHubRepo cxyxz/infoplus-prd` 才能直接找到最新资产。
 
 ## 使用者安装
 
@@ -38,23 +38,23 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\packaging\scripts\rele
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ^
-  "& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/OWNER/REPO/main/packaging/scripts/install.ps1'))) -PackageUrl 'https://github.com/OWNER/REPO/releases/download/v1.3.1/infoplus-prd-runtime-1.3.1.zip'"
+  "& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/cxyxz/infoplus-prd/main/packaging/scripts/install.ps1'))) -PackageUrl 'https://github.com/cxyxz/infoplus-prd/releases/download/v2.0.0/infoplus-prd-runtime-2.0.0.zip'"
 ```
 
 若已把脚本下载到本地：
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 `
-  -PackageUrl https://github.com/OWNER/REPO/releases/download/v1.3.1/infoplus-prd-runtime-1.3.1.zip
+  -PackageUrl https://github.com/cxyxz/infoplus-prd/releases/download/v2.0.0/infoplus-prd-runtime-2.0.0.zip
 ```
 
 安装后：
 
 ```text
 %LOCALAPPDATA%\InfoPlusPRD\
-  current -> versions\1.3.1
+  current -> versions\2.0.0
   current.path
-  versions\1.3.1\
+  versions\2.0.0\
   install.json
   data\
 ```
@@ -67,19 +67,19 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 `
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\update.ps1 `
-  -VersionUrl https://raw.githubusercontent.com/OWNER/REPO/main/packaging/version.json
+  -VersionUrl https://raw.githubusercontent.com/cxyxz/infoplus-prd/main/packaging/version.json
 ```
 
 也可以直接从 GitHub Releases 找最新资产：
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\update.ps1 -GitHubRepo OWNER/REPO
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\update.ps1 -GitHubRepo cxyxz/infoplus-prd
 ```
 
 只检查不更新：
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\update.ps1 -GitHubRepo OWNER/REPO -Check
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\update.ps1 -GitHubRepo cxyxz/infoplus-prd -Check
 ```
 
 也可在 Codex 中说“更新 InfoPlus PRD 到 1.4.0”，由 onboarding skill 引导执行相同命令。
@@ -96,7 +96,7 @@ packaging/plugin/...
 若要把插件放到 `plugins/infoplus-prd/`，同时把市场清单里的 `source.path` 改为 `./plugins/infoplus-prd`。使用者执行：
 
 ```powershell
-codex plugin marketplace add OWNER/REPO
+codex plugin marketplace add cxyxz/infoplus-prd
 codex plugin add infoplus-prd@REPO
 ```
 
@@ -121,6 +121,7 @@ Magpie 是常驻桌面应用，自带托盘、更新频道和签名校验。此�
 ## 上线前必须替换
 
 - `plugin.json` 和 `.codex-plugin/plugin.json` 中的 `REPLACE_OWNER/REPLACE_REPO`。
-- 文档与命令示例中的 `OWNER/REPO`。
+- 文档与命令示例中的 `cxyxz/infoplus-prd`。
 - 如为公开仓库，按许可情况修改 `license`，或补齐 `LICENSE` 文件。
 - 发布新版本时同步更新 GitHub Release 资产和 `version.json`；两者版本必须一致。
+

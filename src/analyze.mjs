@@ -10,6 +10,9 @@ import { debugProbeFile, readDebugProbe } from './debug-probe.mjs';
 import { buildNodeEvidence, nodeEvidenceVersion } from './node-evidence.mjs';
 import { readDebugRuns, debugRuntimeFile, runtimeSummary, memberScopeDescription } from './debug-runtime.mjs';
 import {analyzeStageFields} from './stage-field-differences.mjs';
+import {observedFieldRelations, staticFieldRelations} from './field-relations.mjs';
+import {linkageScreenshots} from './screenshot-evidence.mjs';
+import {workflowFieldConditions} from './workflow-order.mjs';
 
 export const json = async path => JSON.parse((await readFile(path, 'utf8')).replace(/^\uFEFF/, ''));
 const optional = async path => {
@@ -281,9 +284,12 @@ export async function analyze(directory) {
   const crossFlow = linkedEvidence?.version === project.version &&
     linkedEvidence.definitionId === project.workflowDefinitionId ? linkedEvidence : undefined;
   if (crossFlow) evidence.push({file: linkedEvidencePath, kind: '跨流程关系和字段核验证据'});
+  const fieldRelations = [...staticFieldRelations(fields), ...observedFieldRelations(debugRuns)];
   const bundle = {
     fieldAnalysisVersion, stageAnalysisVersion, stagePages, nodeEvidenceVersion, nodeEvidence, debug, debugRuns, manualEvidence,
     stageFieldAnalysis: analyzeStageFields(debugRuns), debugHistory,
+    fieldRelations, fieldLinkageScreenshots: linkageScreenshots(fieldRelations),
+    fieldBranchConditions: workflowFieldConditions(workflow, rules, fields),
     project, workflow, fields, views, crossFlow, expectedViews: project.expectedViews ?? indexedViews.length,
     topology: flowTopology, rules, evidence, issues, diagramObservation,
   };

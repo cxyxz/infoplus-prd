@@ -70,10 +70,22 @@ const entries = centralDirectory(buffer);
 const documentEntry = entries.get('word/document.xml');
 if (!documentEntry) throw new Error('DOCX 缺少 word/document.xml');
 const xml = readEntry(buffer, documentEntry).toString('utf8');
-const tables = elements(xml, 'tbl').map(table => elements(table, 'tr')
-  .map(row => elements(row, 'tc').map(cellText))).filter(rows => rows.length);
-const fieldTables = tables.filter(rows => rows[0].includes('字段名称') && rows[0].includes('字段类型'))
-  .map(rows => ({ headers: rows[0], rows: rows.slice(1) }));
+const tables = elements(xml, 'tbl').map(table => {
+  const rowXml = elements(table, 'tr');
+  return {
+    headersRepeat: /<w:tblHeader(?:\s[^>]*)?\/>/.test(rowXml[0] || ''),
+    rows: rowXml.map(row => elements(row, 'tc').map(cellText)),
+  };
+}).filter(table => table.rows.length);
+const fieldTables = tables.filter(table =>
+  table.rows[0].includes('字段名称') && table.rows[0].includes('字段类型'))
+  .map(table => ({ headers: table.rows[0], rows: table.rows.slice(1),
+    headerRepeats: table.headersRepeat }));
+const headings = elements(xml, 'p').flatMap(paragraph => {
+  const match = paragraph.match(/<w:pStyle w:val="Heading(\d+)"\s*\/>/);
+  return match ? [{ level: Number(match[1]), text: cellText(paragraph) }] : [];
+});
 writeFileSync(join(resolve(outputDir), 'report.json'), JSON.stringify({
-  tables: tables.map(rows => ({ headers: rows[0], rows: rows.slice(1) })), fieldTables,
+  tables: tables.map(table => ({ headers: table.rows[0], rows: table.rows.slice(1),
+    headerRepeats: table.headersRepeat })), fieldTables, headings,
 }, null, 2));

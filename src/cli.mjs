@@ -2,7 +2,7 @@ import { version } from './version.mjs';
 import { existsSync } from 'node:fs';
 import { rebuildButtonMap } from '../scripts/v12-build-button-map.mjs';
 import { prepareOfficial, officialDirectory } from './output-management.mjs';
-import { findCachedProject, projectQuery } from './project-input.mjs';
+import { assertWorkflowIdentity, findCachedProject, projectQuery } from './project-input.mjs';
 import {readFile,mkdir,stat,writeFile} from 'node:fs/promises';
 import {resolve,join,sep} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -23,7 +23,7 @@ import {stageAnalysisVersion, stageManifest, stageProfileUrl} from './stage-page
 import {debugProbeFile} from './debug-probe.mjs';
 import {collectOnlineEvidence} from './online-evidence.mjs';
 import {nodeEvidenceVersion} from './node-evidence.mjs';
-import {debugRuntimeFile, captureDebugStep, actDebugStep, resumeDebugTask, debugTaskLinks, runtimeSummary, readDebugRuns, appendDebugEvent} from './debug-runtime.mjs';
+import {debugRuntimeFile, captureDebugStep, captureDebugLinkage, actDebugStep, resumeDebugTask, debugTaskLinks, runtimeSummary, readDebugRuns, appendDebugEvent} from './debug-runtime.mjs';
 import {readDebugStep} from './debug-session.mjs';
 import {verifyDebugInstance} from './debug-verification.mjs';
 import {launchDebug} from './debug-launch.mjs';
@@ -64,6 +64,11 @@ export function inspect(bundle) {
     structuralChecksPassed: missing.length === 0, missing,
     limitations: ['已校验静态配置与采集资料。运行时权限、外部服务行为及业务语义需单独验收。'],
     fieldOptions: { choiceFields: optionIds.size, stageRecords: optionStages },
+    fieldLinkage: {
+      configured: bundle.fieldRelations?.filter(item => item.verificationMethod === 'static-configuration').length ?? 0,
+      debugVerified: bundle.fieldRelations?.filter(item => item.verified === true).length ?? 0,
+      screenshotPairs: bundle.fieldLinkageScreenshots?.length ?? 0,
+    },
     stagePages: { total: bundle.stagePages?.length ?? 0,
       live: bundle.stagePages?.filter(stage => stage.screenshotSource === '前台完整截图').length ?? 0 },
     runtimeCoverage: bundle.debug && { mode: bundle.debug.selectedMode, reason: bundle.debug.reason,
@@ -216,6 +221,7 @@ export async function main(args) {
     } else cached=flags.includes('--rescan')?undefined:await findCachedProject(query);
     if(!cached&&flags.includes('--offline'))throw new Error('未找到匹配的离线项目缓存');
     const directory=await prepareOfficial(cached??await scan(query,resolve(officialDirectory('_'),'..'),{staticOnly:true, outputDirectory:explicitOutput}));
+    assertWorkflowIdentity({ directory, project: await json(join(directory,'project.json')), query });
     let online={status:'skipped',reason:'已指定离线或仅静态模式'};
     if(!flags.includes('--offline')&&!flags.includes('--static')){
       try{
@@ -255,6 +261,7 @@ export async function main(args) {
   }
   if (command === 'debug-session' && input && args[2]) {
     const directory = resolve(input), project = await json(join(directory, 'project.json'));
+    assertWorkflowIdentity({ directory, project });
     const instanceId = args[2], operation = args[3] ?? 'observe';
     const registered = await readDebugRuns(directory, project);
     if (operation === 'adopt' && args[4] !== `${project.code}@${project.version}`)
@@ -282,9 +289,13 @@ export async function main(args) {
       }
       else if (operation === 'act' || operation === 'confirm') result = await actDebugStep(page, directory, project,
         { instanceId, label: args[4], scope: args[5], resumeConfirmation: operation === 'confirm' });
-      else if (operation === 'next') result = await resumeDebugTask(page, directory, project,
-        { instanceId, step: args[4], scope: args[5] });
-      else throw new Error('Debug 操作仅支持 verify、observe、act、confirm、next');
+      else if (operation === 'linkage') result = await captureDebugLinkage(page, directory, project, { instanceId, scope: args[4] });
+      else if (operation === 'next') {
+        result = await resumeDebugTask(page, directory, project, { instanceId, step: args[4], scope: args[5] });
+        if (result.state.status === 1 && result.state.executable)
+          result.linkage = await captureDebugLinkage(page, directory, project, { instanceId, scope: args[5], verified: result.modeEvidence });
+      }
+      else throw new Error('Debug 操作仅支持 verify、observe、adopt、act、confirm、next、linkage');
       console.log(JSON.stringify(operation === 'observe' ? { state: result.stage.state,
         memberScopes: result.stage.memberScopes, screenshot: result.stage.screenshot, tasks: result.tasks } : result));
     } finally { await connection.close(); }
@@ -439,6 +450,7 @@ export async function main(args) {
 }
 
 async function writeBusinessVersion(bundle, directory, template) {
+  assertWorkflowIdentity({ directory, project: bundle.project });
   const workflow = join(directory, 'workflow.mmd');
   if (existsSync(workflow)) {
     const evidence = ['debug-evidence-v12', 'debug-evidence'].map(name => join(directory,name)).find(existsSync);

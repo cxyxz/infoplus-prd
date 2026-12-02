@@ -30,6 +30,8 @@ export function analyzeStageFields(data) {
         }
         if (changes.length) differences.push({ instanceId: run.instanceId, fieldId: id,
           from: from.state.name.trim(), to: to.state.name.trim(), changes,
+          fromNodeId: from.state.nodeId, toNodeId: to.state.nodeId, fromStep: from.state.flowStepId, toStep: to.state.flowStepId,
+          verificationMethod: 'debug-cross-node-observation', causalLinkVerified: false,
           cause: '仅确认节点观测差异；角色、业务条件或前序数据的因果关系未单独验证' });
       }
     }

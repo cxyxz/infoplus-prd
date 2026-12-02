@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { chromium } from 'playwright-core';
 import { scanFormState, repairPass, dismissDialogs, captureNodeBundle, errorFingerprint } from '../src/form-autofill.mjs';
+import { missingAuthorizedBlock, readAuthorizedTestConfig } from '../src/test-inputs.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, cur, i, arr) => {
   if (cur.startsWith('--')) acc.push([cur.slice(2), arr[i + 1]]);
@@ -68,6 +69,7 @@ let lastFingerprint = '';
 let repeat = 0;
 let technicalFailures = 0;
 let outcome = { success: false };
+let lastSkipped = [];
 
 for (let round = 1; round <= maxRounds; round++) {
   let ctx = await connect();
@@ -90,17 +92,18 @@ for (let round = 1; round <= maxRounds; round++) {
   write(`round-${round}-dialogs.json`, await dismissDialogs(page));
 
   if (unsatisfied.length) {
+    const authorizedValues = readAuthorizedTestConfig(project, args.dir);
     const repair = await repairPass(page, before, {
       testAttachment: attachment,
       radioPreference: args['radio-preference'] || 'negative',
-      valueOverrides: {
-        ...(before.identity?.ownerPhone ? { fieldPhone: before.identity.ownerPhone } : {}),
-        ...(before.identity?.ownerEmail ? { fieldEmail: before.identity.ownerEmail } : {}),
-      },
+      valueOverrides: authorizedValues,
+      authorizedValues,
+      identity: before.identity,
     });
     write(`round-${round}-repair.json`, { fixed: repair.fixed, skipped: repair.skipped,
       afterUnsatisfied: repair.after.errors.filter(e => e.visible && !e.satisfied),
       afterButtons: repair.after.commandButtons });
+    lastSkipped = repair.skipped;
     log.push({ round, phase: 'repair', fixed: repair.fixed, skipped: repair.skipped,
       remainingUnsatisfied: repair.after.errors.filter(e => e.visible && !e.satisfied).length });
     console.log(`[round ${round}] repaired ${repair.fixed.length}, skipped ${repair.skipped.length}`);
@@ -112,7 +115,15 @@ for (let round = 1; round <= maxRounds; round++) {
     repeat = fingerprint === lastFingerprint ? repeat + 1 : 0; lastFingerprint = fingerprint;
     write('progress.json', {instanceId:args.instance,round,lastFingerprint,repeat});
     if (repeat < 2) continue;
-    outcome = {success:false,reason:'repair-incomplete',round};
+    const missing = missingAuthorizedBlock(checked.errors, lastSkipped);
+    if (missing?.length) {
+      outcome = { success:false, reason:'missing-authorized-input', continueAnalysis:true, round, missing };
+      write('blocked.json', outcome);
+      fs.mkdirSync(path.join(args.dir,'raw'), { recursive:true });
+      fs.writeFileSync(path.join(args.dir,'raw','missing-test-inputs.json'), JSON.stringify({ code: project.code, version: project.version, definitionId: project.workflowDefinitionId, instanceId: args.instance, missing, at: new Date().toISOString() }, null, 2));
+      break;
+    }
+        outcome = {success:false,reason:'repair-incomplete',round, continueAnalysis:true};
     write('blocked.json', { ...outcome, errors:checked.errors }); break;
   }
   // 提交前释放 CDP：Skill CLI 会独占导航到 IDE 核验页；并发连接会触发 12s 导航超时。

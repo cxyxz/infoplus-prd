@@ -30,7 +30,7 @@ test('缺少返回码及请求超时不算成功，也不允许盲目重试',()=
 });
 test('package、lock、Skill 与运行时版本一致，历史版本不改',async()=>{
  const pkg=JSON.parse(await readFile('package.json','utf8')),lock=JSON.parse(await readFile('package-lock.json','utf8'));
- assert.equal(version,'1.3.1');assert.equal(pkg.version,version);assert.equal(lock.version,version);assert.equal(lock.packages[''].version,version);
+ assert.equal(version,'2.0.0');assert.equal(pkg.version,version);assert.equal(lock.version,version);assert.equal(lock.packages[''].version,version);
  assert.match(await readFile('.agents/skills/infoplus-prd/SKILL.md','utf8'),new RegExp('version: '+version.replaceAll('.','\\.')));
  assert.match(await readFile('CHANGELOG.md','utf8'),/## 1\.1\.0/);
 });

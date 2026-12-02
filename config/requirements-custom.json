@@ -89,28 +89,10 @@
       67
     ],
     "fieldsColumns": [
-      14,
-      20,
-      14,
-      14,
-      16,
-      22
-    ],
-    "formPanelPolicy": "representative",
-    "specialFieldsColumns": [
-      20,
-      18,
       30,
-      32
-    ]
-  },
-  "specialFields": {
-    "title": "特殊字段的阶段与来源规则",
-    "headers": [
-      "字段名称",
-      "适用阶段",
-      "字段来源及限制",
-      "显示与填写规则"
-    ]
+      20,
+      50
+    ],
+    "formPanelPolicy": "representative"
   }
 }

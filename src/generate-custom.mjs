@@ -1,6 +1,7 @@
 import { writeWordAtomic } from './output-management.mjs';
+import { readFormSections } from './form-sections.mjs';
 import { createHash } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
+import { open, readFile, rename, writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import {
   AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, ImageRun,
@@ -12,9 +13,10 @@ import { originalWorkflowImage, originalPngName, originalSvgName } from './workf
 import { stageProfile } from './stage-pages.mjs';
 import { buildNodeEvidenceSections } from './node-evidence-content.mjs';
 import { dedupeSectionImages, dedupeSectionRules, imageCropSegments } from './image-layout.mjs';
-import { workflowOrder } from './workflow-order.mjs';
+import { fieldNodeBlocks, workflowOrder } from './workflow-order.mjs';
 import { businessTextFormatter, businessAssociation } from './business-presentation.mjs';
-import { atomicFieldRows, atomicRowsForWord } from './field-atomic.mjs';
+import { fieldMasterRows, fieldReferencesForNode } from './field-master-index.mjs';
+import { linkageScreenshots } from './screenshot-evidence.mjs';
 
 const configUrl = name => new URL(`../config/${name}`, import.meta.url);
 const readJson = async (path, optional = false) => {
@@ -25,11 +27,29 @@ const cn = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'
 const mdEscape = value => String(value).replaceAll('|', '\\|').replace(/[\r\n]+/g, ' ');
 const mdTable = (headers, rows) => [headers, headers.map(() => '---'), ...rows]
   .map(row => `| ${row.map(mdEscape).join(' | ')} |`).join('\n');
-const nodeFieldsForWord = fields => atomicRowsForWord(atomicFieldRows(fields, { groupName: '' }));
-
 const windowsChars = { '<':'＜', '>':'＞', ':':'：', '"':'＂', '/':'／', '\\':'＼', '|':'｜', '?':'？', '*':'＊' };
 const filenamePart = value => value.replace(/[<>:"/\\|?*]/g, char => windowsChars[char])
   .replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/g, '');
+
+async function writeTextBestEffort(file, value) {
+  const pending = `${file}.pending`;
+  await writeFile(pending, value);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const handle = await open(file, 'r+').catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+      await handle?.close();
+      await rename(pending, file);
+      return { path: file, updated: true };
+    } catch (error) {
+      if (!['EBUSY', 'EPERM', 'EACCES'].includes(error.code)) throw error;
+      if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 250));
+    }
+  }
+  console.warn(`内部 Markdown 被占用，保持原文件并保留更新稿：${pending}`);
+  return { path: file, pending, updated: false };
+}
 
 export function customDocxName(project) {
   const code = String(project.code || project.projectCode || '流程').trim();
@@ -208,12 +228,15 @@ function styles(word) {
   };
 }
 
-export async function generateCustom(bundle, directory, templatePath = process.env.INFOPLUS_CUSTOM_TEMPLATE) {
+export async function generateCustom(bundle, directory, templatePath = process.env.INFOPLUS_CUSTOM_TEMPLATE, options = {}) {
   const template = await readJson(templatePath ? resolve(templatePath) : configUrl('requirements-custom.json'));
   const { word, appendix } = template;
   const code = bundle.project.code;
   const profile = await stageProfile(bundle.project);
-  const content = buildBusinessContent(bundle, profile);
+  const formSections = await readFormSections(directory, bundle.views);
+  const content = buildBusinessContent(bundle, profile, { sections: formSections });
+  const paths = content.fieldPaths;
+  const fieldHeaders = ['字段名称', '字段类型', '字段说明'];
   const businessText = businessTextFormatter(bundle);
   const title = `${content.title} ${template.title}`;
   const meta = [code, bundle.project.version && `流程版本 ${bundle.project.version}`].filter(Boolean).join('  /  ');
@@ -240,6 +263,7 @@ export async function generateCustom(bundle, directory, templatePath = process.e
   const headers = { default: header };
   const footers = { default: footer };
   const markdown = [`# ${title}`, meta, template.purpose];
+  const wordOnly = options.wordOnly === true;
   const body = [new Paragraph({ heading: HeadingLevel.TITLE, children: [
     new TextRun(content.title), new TextRun({ text: template.title, break: 1 }),
   ] }),
@@ -248,7 +272,8 @@ export async function generateCustom(bundle, directory, templatePath = process.e
   let figureNo = 1;
   function heading(text, level = 1) {
     markdown.push(`${'#'.repeat(level + 1)} ${text}`);
-    children.push(new Paragraph({ heading: level === 1 ? HeadingLevel.HEADING_1 : HeadingLevel.HEADING_2, text }));
+    const headings = [HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADING_3, HeadingLevel.HEADING_4, HeadingLevel.HEADING_5, HeadingLevel.HEADING_6];
+    children.push(new Paragraph({ heading: headings[Math.min(level, headings.length) - 1], text, keepNext: true }));
   }
   function paragraphs(values, list = false) {
     for (const raw of values) {
@@ -260,7 +285,7 @@ export async function generateCustom(bundle, directory, templatePath = process.e
   function table(head, rows, columns) {
     if (!rows.length) return;
     rows = rows.map(row => row.map(businessText));
-    markdown.push(mdTable(head, rows));
+    if (!wordOnly) markdown.push(mdTable(head, rows));
     children.push(templateTable(head, rows, columns, word));
   }
   function screenshotNote(screenshot) {
@@ -277,17 +302,15 @@ export async function generateCustom(bundle, directory, templatePath = process.e
       const association = businessAssociation(bundle);
       if (!association) { paragraphs(['现有证据未确认独立前置流程依赖；关联数据要求以字段及规则表为准。']); return; }
       paragraphs(association.paragraphs);
-      const associationRows = association.fields.flatMap(field =>
-        field.labels.map(label => ['前置业务关联', label, '按已核验来源', `${field.source}；${field.rules}`]));
-      table(['分组', '字段名称', '字段类型', '必填', '出现阶段', '数据来源/规则'], associationRows, word.fieldsColumns);
       paragraphs(association.limits);
+      paragraphs(['前置申请的关联字段、自动带出来源及当前权限统一定义在第五章字段总表，本章不再重复生成字段清单。']);
     },
     flow: () => {
       paragraphs(content.flow);
       if (diagram) {
         paragraphs(['以下为后台原始完整流程图；可缩放原图及大幅参考图见附录 A。']);
         children.push(imageParagraph(diagram, word.page, 140, '完整业务流程'));
-        markdown.push(`![完整业务流程](${originalPngName})`);
+        if (!wordOnly) markdown.push(`![完整业务流程](${originalPngName})`);
       }
     },
     roles: () => {
@@ -314,20 +337,32 @@ export async function generateCustom(bundle, directory, templatePath = process.e
       }
       paragraphs(['本节按实际办理顺序说明关键节点。每个节点均把业务说明、字段要求、真实页面截图和按钮流转放在一起，便于新平台开发时直接对照实现；历史只读快照不表示新的提交动作。']);
       for (const item of nodeSections) {
-        markdown.push(`### 节点：${item.name}`);
+        if (!wordOnly) markdown.push(`### 节点：${item.name}`);
         children.push(new Paragraph({ heading: HeadingLevel.HEADING_2, text: `节点：${item.name}` }));
         children.push(new Paragraph({ style: 'BusinessMeta', text: `办理角色/身份：${item.role} ｜ 页面来源：${item.sourceNote} ｜ 流转证据：${item.verified ? '实际提交并核对流转' : '页面实测，动作按配置或待确认'}` }));
         children.push(new Paragraph({ style: 'BusinessCaption', text: '业务说明' }));
         paragraphs([item.description]);
-        children.push(new Paragraph({ style: 'BusinessCaption', text: '主要字段' }));
-        table(['分组', '字段名称', '字段类型', '必填', '出现阶段', '数据来源/规则'], nodeFieldsForWord(item.fields), word.fieldsColumns);
-        if (!item.fields.length) paragraphs(['未取得可单独确认的新增或可编辑字段证据；通用只读资料见字段清单，不能根据历史快照推断当前编辑权限。']);
+        children.push(new Paragraph({ style: 'BusinessCaption', text: '字段引用与节点变化' }));
+        const references = fieldReferencesForNode(content.fieldMaster, item.name, item.fieldIds ?? [], item.nodeId);
+        if (references.focus.length) {
+          const focus = references.focus.map(field => {
+            const changes = field.changes.length ? `（${field.changes.join('、')}）` : '';
+            return `${field.reference}「${field.fieldName}」${changes}`;
+          }).join('；');
+          paragraphs([
+            `本节点涉及字段的完整定义见第五章字段总表。下列引用只说明本节点首次出现或办理状态变化：${focus}${references.hiddenCount ? `；另有 ${references.hiddenCount} 个重点字段见总表` : ''}。`,
+          ]);
+        } else if (references.relatedCount) {
+          paragraphs([`本节点关联 ${references.relatedCount} 个字段，均为前序信息的只读展示或未取得可单独确认的节点差异；完整定义见第五章字段总表。`]);
+        } else {
+          paragraphs(['未取得可单独确认的节点字段定义；页面结构见本节点截图，不能根据历史快照推断当前编辑权限。']);
+        }
         for (const screenshot of item.screenshots) {
           const caption = `图 N-${String(figureNo++).padStart(2, '0')}  ${item.name} · ${screenshot.title}`;
           children.push(new Paragraph({ style: 'BusinessCaption', text: caption, keepNext: true }));
           children.push(new Paragraph({ text: screenshotNote(screenshot), keepNext: true }));
           children.push(...imageParagraphSegments(screenshot.image, word.formPage, 150, caption));
-          markdown.push(`### ${caption}`, screenshotNote(screenshot), `![${caption}](${screenshot.file})`);
+          if (!wordOnly) markdown.push(`### ${caption}`, screenshotNote(screenshot), `![${caption}](${screenshot.file})`);
         }
         children.push(new Paragraph({ style: 'BusinessCaption', text: '操作按钮及流转' }));
         table(['按钮', '执行条件', '目标节点', '验证状态'], item.buttons, [25, 24, 34, 17]);
@@ -344,33 +379,85 @@ export async function generateCustom(bundle, directory, templatePath = process.e
     },
     requirements: () => {
       if (bundle.crossFlow) {
-        const { summary, fields, limits } = bundle.crossFlow;
+        const { summary, limits } = bundle.crossFlow;
         heading('前置业务关联与带出字段', 2);
         paragraphs(summary);
-        table(['字段', '绑定', '来源及核验', '填写与权限'], fields, [20, 23, 28, 29]);
+        paragraphs(['关联字段、带出关系及权限统一引用第五章字段总表。']);
         // Later Debug records supersede earlier blocked-attempt conclusions.
         paragraphs(limits.filter(limit => !/本地校验阻断|护照状态查询失败/.test(limit)));
       }
       paragraphs(content.requirements, true);
     },
-    fields: () => {
-      paragraphs(['每个真实业务字段独立列示，分组仅用于分类；同一字段跨阶段出现时汇总阶段状态。空白模板值不代表运行时默认值。人员字段未注明范围时，仍须核对，不能理解为任意人员可选。']);
-      for (const [i, group] of content.fields.entries()) {
-        heading(`${i + 1}  ${group.title}`, 2);
-        table(['分组', '字段名称', '字段类型', '必填', '出现阶段', '数据来源/规则'], atomicRowsForWord(group.fields), word.fieldsColumns);
+    fields: async () => {
+      const count = content.fieldMaster.length;
+      paragraphs([
+        `全流程共定义 ${count} 个独立业务字段。每个真实 field ID 只定义一次，同一字段跨阶段出现时汇总阶段状态；其他章节只引用本表，不再重复生成字段清单。`,
+        `分组标题和顺序取自原始 XSN 表单；字段按 Workflow 正向办理顺序排列，同一节点内按原始表单标题和控件顺序排列。条件路径用同级区块表示，汇合节点后的字段排在汇合之后。静态模板证据与实际办理证据分别标记，空白模板值不代表运行时默认值。`,
+      ]);
+      const screenshots = linkageScreenshots(content.fieldRelations);
+      const seenPairs = new Set();
+      await renderBlocks(fieldNodeBlocks(bundle.workflow, paths, content.fieldMaster), 2);
+
+      async function renderBlocks(blocks, level) {
+        for (const block of blocks) {
+          if (block.kind === 'fork') {
+            heading(`${block.fork.parallel ? '并行路径' : '条件分支'}：${block.fork.name}`, level);
+            if (block.fork.conditionSummary) paragraphs([block.fork.conditionSummary]);
+            for (const lane of block.lanes) {
+              heading(`同级路径：${lane.describedCondition || `${lane.condition} → ${lane.targetName}`}`, level + 1);
+              if (!lane.blocks.length) paragraphs(['此路径暂无可单独归属的首次定义字段。']);
+              await renderBlocks(lane.blocks, level + 2);
+            }
+            if (block.fork.joinName) paragraphs([`路径汇合：${block.fork.joinName}`]);
+            continue;
+          }
+          const { node, fields } = block;
+          heading(node?.name ? `节点：${node.name}` : '节点归属待核实', level);
+          if (node) {
+            const role = nodeSections.find(item => String(item.nodeId) === String(node.id))?.role ??
+              bundle.nodeEvidence?.find(item => String(item.id) === String(node.id))?.role;
+            if (role) paragraphs([`办理角色：${role}`]);
+            if (fields.some(field => field.firstNodeEvidence !== '最早已观察显示节点'))
+              paragraphs(['包含依据 Workflow 视图绑定归属的字段。对应节点的实际显示条件仍待实测。']);
+          } else paragraphs(['现有绑定或观察资料不足以确定首次出现节点。']);
+          renderFieldGroups(fields, level + 1);
+          if (node) for (const proof of screenshots.filter(item => String(item.nodeId) === String(node.id))) {
+            const images = await Promise.all([proof.beforeImage, proof.afterImage].map(file => png(resolve(directory, file))));
+            if (images.some(image => !image)) continue;
+            const hashes = images.map(image => createHash('sha256').update(image.data).digest('hex'));
+            if (hashes[0] === hashes[1] || seenPairs.has(hashes.join(':'))) continue;
+            seenPairs.add(hashes.join(':'));
+            const names = ids => ids.map(id => content.fieldById.get(id)?.fieldName).filter(Boolean).join('、');
+            if (!names(proof.sourceFieldIds) || !names(proof.targetFieldIds)) continue;
+            paragraphs([`字段联动实测：${names(proof.sourceFieldIds)} → ${names(proof.targetFieldIds)}`]);
+            for (const [index, image] of images.entries()) {
+              const caption = index ? '联动条件切换后' : '联动条件切换前';
+              children.push(...imageParagraphSegments(image, word.page, 150, caption));
+            }
+          }
+        }
       }
-      const special = bundle.stageFieldAnalysis?.special ?? [];
-      if (special.length) {
-        heading(template.specialFields?.title ?? '特殊字段的阶段与来源规则', 2);
-        paragraphs(['以下为实测状态或人员过滤配置，普通字段见前表。节点间差异的触发原因、条件必填边界、人员目录及组织关系仍须单独验证。阶段图见附录 B，已补采的字段局部图见附录 C。']);
-        const candidates = special.filter(s => s.name !== s.fieldId || profile?.fields?.[s.fieldId]?.name)
-          .filter(s => s.source.startsWith('人员选择') || /审核|审批|意见|负责人|公示|行前/.test(profile?.fields?.[s.fieldId]?.name || s.name))
-          .map(s => [profile?.fields?.[s.fieldId]?.name || s.name, s.stage,
-            s.source.replace(' 组织目录来源及上下级关系未单独验证。',''),
-            s.rule.replace('，条件必填边界待核对','').replace('跨节点状态存在差异，具体触发原因不能仅凭阶段变化推断。','')]);
-        const rows = candidates;
-        table(['分组', '字段名称', '字段类型', '必填', '出现阶段', '数据来源/规则'], atomicRowsForWord(atomicFieldRows(candidates, { groupName: '特殊字段' })),
-          word.specialFieldsColumns ?? [20,18,30,32]);
+
+      function renderFieldGroups(list, level) {
+        const byTitle = new Map();
+        for (const field of list) {
+          const key = `${field.sourceView ?? ''}\u0000${field.formSectionTitle}`;
+          if (!byTitle.has(key)) byTitle.set(key, []);
+          byTitle.get(key).push(field);
+        }
+        const ordered = [...byTitle.entries()].sort((a, b) =>
+          a[1][0].viewOrder - b[1][0].viewOrder || a[1][0].sectionOrder - b[1][0].sectionOrder);
+        for (const [key, group] of ordered) {
+          const [view, title] = key.split('\u0000');
+          const source = `原始标题来源：${view || '原始表单未提供标题来源'}。`;
+          const note = view ? source : '原表单未显示分组标题；依据字段绑定位置归入本节，不推断或补造标题。';
+          const otherView = view && content.fieldMaster.some(field => field.formSectionTitle === title &&
+            (field.sourceView ?? '') !== view);
+          const header = otherView ? `${title}（来源：${view}）` : title;
+          heading(header, level);
+          paragraphs([otherView ? `${source}同名标题来自不同表单时按字段 ID 分别保留。` : note]);
+          table(fieldHeaders, fieldMasterRows(group), word.fieldsColumns);
+        }
       }
     },
     questions: () => {
@@ -400,7 +487,7 @@ export async function generateCustom(bundle, directory, templatePath = process.e
     }
     heading(`${cn[ordinal] ?? ordinal + 1}、${item.title}`);
     ordinal++;
-    renderSection[item.key]();
+    await renderSection[item.key]();
   }
   sections.push(section(children, currentPage, headers, footers));
   children = [];
@@ -410,7 +497,7 @@ export async function generateCustom(bundle, directory, templatePath = process.e
     '本版本尚未取得可核对的 InfoPlus IDE Workflow 原始画布。取得完整原图后，可单独重生成业务版。']);
   if (diagram) {
     paragraphs([appendix.flowNote]);
-    markdown.push(`![InfoPlus IDE 原始流程图](${originalPngName})`, `[查看可缩放原图](${originalSvgName})`);
+    if (!wordOnly) markdown.push(`![InfoPlus IDE 原始流程图](${originalPngName})`, `[查看可缩放原图](${originalSvgName})`);
     children.push(imageParagraph(diagram, word.diagramPage, 100, appendix.flow));
     if (diagram.width / diagram.height > 2) {
       paragraphs(['以下按原图从左到右放大，边界保留重叠区域；节点位置及连线均来自同一原始画布。']);
@@ -435,7 +522,7 @@ export async function generateCustom(bundle, directory, templatePath = process.e
   for (const [index, panel] of panels.entries()) {
     const caption = `图 B-${String(index + 1).padStart(2, '0')}  ${panel.labels.join('、')}`;
     const use = [...panel.uses].join(' ');
-    markdown.push(`### ${caption}`, use, `![${caption}](${panel.path})`);
+        if (!wordOnly) markdown.push(`### ${caption}`, use, `![${caption}](${panel.path})`);
     children.push(
       new Paragraph({ style: 'BusinessCaption', text: caption, pageBreakBefore: index > 0 }),
       new Paragraph({ text: use, keepNext: true }),
@@ -465,14 +552,17 @@ export async function generateCustom(bundle, directory, templatePath = process.e
       if(!name) continue;
       const caption=`${name} · ${item.stage.state.name.trim()}（历史页面）`;
       children.push(new Paragraph({style:'BusinessCaption',text:caption}),imageParagraph(picture,word.page,160,caption));
-      markdown.push(`### ${caption}`,`![${caption}](${item.file})`);
+      if (!wordOnly) markdown.push(`### ${caption}`,`![${caption}](${item.file})`);
     }
     sections.push(section(children,word.page,headers,footers));
   }
   const doc = new Document({ title, styles: styles(word), sections });
   const docxPath = join(directory, customDocxName(bundle.project));
   await writeWordAtomic(docxPath, await Packer.toBuffer(doc));
-  await writeFile(join(directory, 'requirements_custom.md'), markdown.join('\n\n') + '\n');
-  return { docxPath, hasOriginalDiagram: Boolean(diagram) };
+  if (wordOnly) return { docxPath, hasOriginalDiagram: Boolean(diagram) };
+  const markdownPath = join(directory, 'requirements_custom.md');
+  const markdownResult = await writeTextBestEffort(markdownPath, markdown.join('\n\n') + '\n');
+  return { docxPath, markdownPath, markdownUpdated: markdownResult.updated,
+    markdownPending: markdownResult.pending, hasOriginalDiagram: Boolean(diagram) };
 }
 

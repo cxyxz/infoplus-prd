@@ -295,6 +295,19 @@ export function qualityCheck(screenshots) {
   return { ok: issues.length === 0, issues, rows };
 }
 
+export function linkageScreenshots(relations = []) {
+  const pairs = new Map();
+  const safe = /^debug-evidence\/[\w-][\w.-]*\/field-linkage\/[\w-][\w.-]*\.png$/u;
+  for (const item of relations) {
+    const { beforeImage, afterImage, instanceId, flowStepId, sourceFieldIds, targetFieldIds } = item.evidence ?? {};
+    if (!item.verified || item.verificationMethod !== 'debug-state-comparison' || !instanceId ||
+        !sourceFieldIds?.length || !targetFieldIds?.length || !safe.test(beforeImage) || !safe.test(afterImage)) continue;
+    pairs.set(`${instanceId}:${beforeImage}:${afterImage}`, { nodeId: item.nodeId, instanceId, flowStepId,
+      sourceFieldIds, targetFieldIds, beforeImage, afterImage, verified: true, source: '后台 Debug 字段切换前后对比' });
+  }
+  return [...pairs.values()];
+}
+
 export function writeScreenshotIndex(root, screenshots, quality, extra = {}) {
   fs.mkdirSync(root, { recursive: true });
   const index = {
